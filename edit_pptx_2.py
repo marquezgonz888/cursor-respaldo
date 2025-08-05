@@ -1,0 +1,137 @@
+import tkinter as tk
+from tkinter import filedialog
+from pptx import Presentation
+from pptx.util import Pt, Cm
+from pptx.dml.color import RGBColor
+import os
+
+def seleccionar_archivo_pptx():
+    root = tk.Tk()
+    root.withdraw()
+    archivo = filedialog.askopenfilename(title="Selecciona archivo PowerPoint", filetypes=[("Archivos PowerPoint", "*.pptx")])
+    return archivo
+
+def seleccionar_imagen():
+    root = tk.Tk()
+    root.withdraw()
+    imagen = filedialog.askopenfilename(title="Selecciona imagen BY_Black.png", filetypes=[("Imagen PNG", "*.png")])
+    return imagen
+
+def cambiar_fuentes_y_dimensiones(pptx_path, imagen_reemplazo):
+    prs = Presentation(pptx_path)
+
+    fuentes_cambiar = {
+        'Bauer Bodoni Std': ('Raleway SemiBold', 16),
+        'Arial Narrow': ('Raleway SemiBold', 16),
+        'Brandon Grotesque Light': ('Raleway', 9),
+        'Brandon Grotesque Regular': ('Raleway', 9),
+        'Brandon Grotesque Medium': ('Raleway', 9)
+    }
+
+    color_a_cambiar = RGBColor(163, 28, 58)  # #A31C3A
+    color_nuevo = RGBColor(0, 0, 0)  # Negro
+
+    coordenadas_forma_1 = (Cm(24.09), Cm(1))
+    coordenadas_forma_2 = (Cm(25.77), Cm(2.03))
+    tolerancia = Cm(0.5)
+    nueva_pos_x, nueva_pos_y = Cm(23.89), Cm(0.81)
+
+    textos_a_ajustar = {
+        "barnes-yachting.com": (Pt(9), "Raleway"),
+    }
+
+    disclaimer_text = (
+        "Disclaimer: These particulars have been prepared by Barnes Yachting from information provided by the sellers and are intended as a general guide to the vessel. "
+        "Barnes Yachting cannot, however, be liable for any inaccuracy. It is up to the purchaser to confirm details of concern to him by survey, inspection and/or enquiry of the seller and to ensure that the purchase contract properly reflects his concern and specific details upon which he may rely. "
+        "Barnes Yachting will always advise an independent survey."
+    )
+
+    for slide in prs.slides:
+        formas_a_reemplazar = []
+
+        for shape in list(slide.shapes):
+            if hasattr(shape, "text_frame") and shape.text_frame:
+                for paragraph in shape.text_frame.paragraphs:
+                    for run in paragraph.runs:
+                        if "786 453 4454" in run.text:
+                            run.text = run.text.replace("786 453 4454", "305 525 9301")
+
+        for shape in slide.shapes:
+            if (
+                abs(shape.left - coordenadas_forma_1[0]) <= tolerancia
+                and abs(shape.top - coordenadas_forma_1[1]) <= tolerancia
+            ) or (
+                abs(shape.left - coordenadas_forma_2[0]) <= tolerancia
+                and abs(shape.top - coordenadas_forma_2[1]) <= tolerancia
+            ):
+                if shape.has_text_frame and any(
+                    palabra in shape.text_frame.text.upper() for palabra in ["BARNES", "YACHTING"]
+                ):
+                    formas_a_reemplazar.append(shape)
+
+                if shape.shape_type == 13:  # msoPicture
+                    if "Barnes" in shape.name:
+                        formas_a_reemplazar.append(shape)
+
+        if formas_a_reemplazar:
+            for forma in formas_a_reemplazar:
+                slide.shapes._spTree.remove(forma._element)
+            slide.shapes.add_picture(imagen_reemplazo, nueva_pos_x, nueva_pos_y)
+
+        for shape in slide.shapes:
+            if hasattr(shape, "text_frame") and shape.text_frame:
+                for paragraph in shape.text_frame.paragraphs:
+                    for run in paragraph.runs:
+                        if run.font and run.font.name:
+                            for fuente_original, (fuente_nueva, tamano) in fuentes_cambiar.items():
+                                if fuente_original in run.font.name:
+                                    run.font.name = fuente_nueva
+                                    run.font.size = Pt(tamano)
+                                    run.font.bold = None
+
+                        if run.font and run.font.color:
+                            try:
+                                if run.font.color.rgb == color_a_cambiar:
+                                    run.font.color.rgb = color_nuevo
+                            except AttributeError:
+                                pass
+
+                if shape.text_frame.text == disclaimer_text:
+                    for paragraph in shape.text_frame.paragraphs:
+                        for run in paragraph.runs:
+                            run.font.name = "Raleway"
+                            run.font.size = Pt(9)
+
+                if "barnes-yachting.com" in shape.text_frame.text:
+                    for paragraph in shape.text_frame.paragraphs:
+                        for run in paragraph.runs:
+                            if "barnes-yachting.com" in run.text:
+                                run.font.name = "Raleway"
+                                run.font.size = Pt(9)
+                            elif "BARNES YACHTING" in run.text:
+                                run.font.name = "Raleway SemiBold"
+                                run.font.size = Pt(16)
+
+    directorio, nombre_archivo = os.path.split(pptx_path)
+    nombre_sin_extension, extension = os.path.splitext(nombre_archivo)
+    nuevo_nombre = f"{nombre_sin_extension} NF{extension}"
+    nuevo_path = os.path.join(directorio, nuevo_nombre)
+
+    prs.save(nuevo_path)
+    print(f"✅ Archivo pptx modificado guardado como:\n{nuevo_path}")
+
+def main():
+    pptx_path = seleccionar_archivo_pptx()
+    if not pptx_path:
+        print("⚠️ No se seleccionó ningún archivo PowerPoint.")
+        return
+
+    imagen_path = seleccionar_imagen()
+    if not imagen_path:
+        print("⚠️ No se seleccionó la imagen BY_Black.png.")
+        return
+
+    cambiar_fuentes_y_dimensiones(pptx_path, imagen_path)
+
+if __name__ == "__main__":
+    main()
